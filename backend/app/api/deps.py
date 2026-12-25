@@ -3,7 +3,6 @@ from __future__ import annotations
 from fastapi import Request, Response
 
 from app.api.errors import error_payload
-from app.api.middleware import cookie_secure
 from app.core.config import Settings, get_settings
 from app.core.sessions import SessionStore
 from app.jobs.runtime import Runtime
@@ -56,8 +55,8 @@ def ensure_session(request: Request, response: Response) -> str:
         key=cfg.session_cookie_name,
         value=token,
         httponly=True,
-        samesite="lax",
-        secure=cookie_secure(cfg),
+        samesite=cfg.session_cookie_samesite,
+        secure=cfg.session_cookie_secure,
         path="/",
         max_age=24 * 3600,
     )

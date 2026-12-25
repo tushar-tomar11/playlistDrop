@@ -83,4 +83,4 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 
 def cookie_secure(settings: Settings) -> bool:
-    return settings.frontend_url.startswith("https://") or settings.app_env == "production"
+    return settings.session_cookie_secure

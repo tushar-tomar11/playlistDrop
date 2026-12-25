@@ -23,8 +23,14 @@ class Settings(BaseSettings):
     backend_url: str = "http://127.0.0.1:8000"
     api_prefix: str = "/api/v1"
     session_cookie_name: str = "pd_session"
+    # "lax" for same-site local dev; "none" when the frontend is on another site
+    # (e.g. Vercel frontend + Render/Railway backend). "none" always sets Secure.
+    session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
 
-    storage_path: str = "./storage"
+    storage_path: str = Field(
+        default="./storage",
+        validation_alias=AliasChoices("STORAGE_PATH", "STORAGE_ROOT", "storage_path"),
+    )
     max_playlist_size: int = Field(default=150, ge=1, le=500)
     max_track_duration_seconds: int = Field(default=1200, ge=1)
     max_job_duration_seconds: int = Field(default=14400, ge=1)
@@ -69,6 +75,13 @@ class Settings(BaseSettings):
     )
     deno_path: str = Field(default="", validation_alias=AliasChoices("DENO_PATH", "deno_path"))
 
+    @field_validator("session_cookie_samesite", mode="before")
+    @classmethod
+    def normalize_samesite(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
     @field_validator("api_prefix")
     @classmethod
     def prefix_must_start_with_slash(cls, value: str) -> str:
@@ -78,7 +91,24 @@ class Settings(BaseSettings):
 
     @property
     def allowed_origin_list(self) -> list[str]:
-        return [item.strip() for item in self.allowed_origins.split(",") if item.strip()]
+        origins = [
+            item.strip().rstrip("/") for item in self.allowed_origins.split(",") if item.strip()
+        ]
+        # Always trust the configured frontend origin so setting FRONTEND_URL alone
+        # is enough for a cross-site production frontend.
+        frontend = self.frontend_url.strip().rstrip("/")
+        if frontend and frontend not in origins:
+            origins.append(frontend)
+        return origins
+
+    @property
+    def session_cookie_secure(self) -> bool:
+        # SameSite=None cookies are rejected by browsers unless Secure is set.
+        return (
+            self.frontend_url.startswith("https://")
+            or self.app_env == "production"
+            or self.session_cookie_samesite == "none"
+        )
 
 
 @lru_cache

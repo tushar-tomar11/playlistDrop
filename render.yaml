@@ -1,0 +1,29 @@
+# Render Blueprint for the PlaylistDrop FastAPI backend.
+# In Render: New > Blueprint > pick this repo. Set the service root to backend.
+services:
+  - type: web
+    name: playlistdrop-backend
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health/ready
+    plan: starter
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      - key: FRONTEND_URL
+        value: https://playlistdrop-livid.vercel.app
+      - key: ALLOWED_ORIGINS
+        value: https://playlistdrop-livid.vercel.app
+      # The app reads STORAGE_PATH; STORAGE_ROOT is accepted as an alias.
+      - key: STORAGE_PATH
+        value: /tmp/playlistdrop-storage
+      - key: STORAGE_ROOT
+        value: /tmp/playlistdrop-storage
+      - key: MAX_PLAYLIST_SIZE
+        value: "150"
+      # Cross-site cookie: Vercel frontend and Render backend are different sites.
+      - key: SESSION_COOKIE_SAMESITE
+        value: none
