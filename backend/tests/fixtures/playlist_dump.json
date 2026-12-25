@@ -1,0 +1,38 @@
+{
+  "id": "PLabcdefghijk1234567890",
+  "title": "Authorized test playlist",
+  "description": "fixture",
+  "uploader": "Example Channel",
+  "thumbnail": "https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg",
+  "playlist_count": 4,
+  "entries": [
+    {
+      "id": "aaaaaaaaaaa",
+      "title": "First track",
+      "duration": 120,
+      "uploader": "Example Channel",
+      "availability": "public",
+      "thumbnails": [{"url": "https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg"}]
+    },
+    {
+      "id": "bbbbbbbbbbb",
+      "title": null,
+      "duration": null,
+      "uploader": null,
+      "availability": "public"
+    },
+    {
+      "id": "aaaaaaaaaaa",
+      "title": "Duplicate video later",
+      "duration": 90,
+      "uploader": "Example Channel",
+      "availability": "public"
+    },
+    {
+      "id": "ccccccccccc",
+      "title": "[Private video]",
+      "duration": null,
+      "availability": "private"
+    }
+  ]
+}

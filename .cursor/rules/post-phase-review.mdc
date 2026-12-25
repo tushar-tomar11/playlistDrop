@@ -1,0 +1,17 @@
+---
+description: After every implementation phase, independently review against MASTER_PROMPT, fix Critical/High, and do not start the next phase until AC pass.
+alwaysApply: true
+---
+
+# Post-phase review (standing)
+
+When a phase’s work is finished, **do not ask the user to paste a review prompt**. Immediately act as an independent senior architect, security engineer, and QA engineer.
+
+- Compare every implemented feature against `MASTER_PROMPT.md`. Do not assume prior work is correct.
+- Inspect actual source, execute relevant tests, and classify findings Critical / High / Medium / Low.
+- Fix Critical and High, rerun tests, update docs.
+- Do **not** start the next phase until the current phase’s acceptance criteria are met.
+- After AC pass, **continue to the next MASTER_PROMPT phase without asking**. Only stop if a Critical issue cannot be fixed safely, or work would commit secrets, deploy publicly, or run destructive git.
+- Do not skip phases or implement “everything” in one pass.
+
+This does not waive MASTER_PROMPT security, ToS, or “no public deploy” rules.

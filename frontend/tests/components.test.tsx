@@ -1,0 +1,257 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { CassetteDeck } from "@/components/cassette-deck";
+import { CompletionPanel } from "@/components/completion-panel";
+import { DownloadConfig } from "@/components/download-config";
+import { ErrorBanner } from "@/components/error-banner";
+import { PlaylistPreviewPanel } from "@/components/playlist-preview";
+import { ProcessingPanel } from "@/components/processing-panel";
+import { ApiError } from "@/lib/api";
+import type { JobFile, JobSnapshot, PlaylistPreview } from "@/lib/types";
+
+const samplePlaylist: PlaylistPreview = {
+  playlist_id: "PL1234567890",
+  title: "Retro Mixtape",
+  description: null,
+  owner_name: "Test Channel",
+  thumbnail_url: null,
+  canonical_url: "https://www.youtube.com/playlist?list=PL1234567890",
+  playlist_type: "playlist",
+  total_discovered: 2,
+  total_available: 1,
+  total_unavailable: 1,
+  total_known_duration_seconds: 180,
+  unknown_duration_count: 0,
+  truncated: false,
+  warnings: [],
+  playlist_ref: "ref_12345678",
+  playlist_ref_expires_at: "2026-12-26T12:00:00Z",
+  tracks: [
+    {
+      entry_id: "e1",
+      source_video_id: "dQw4w9WgXcQ",
+      position: 1,
+      title: "Available Song",
+      artist: "Artist A",
+      duration_seconds: 180,
+      thumbnail_url: null,
+      availability: "available",
+      availability_reason: null,
+      canonical_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    },
+    {
+      entry_id: "e2",
+      source_video_id: "aaaaaaaaaaa",
+      position: 2,
+      title: "Unavailable Song",
+      artist: "Artist B",
+      duration_seconds: null,
+      thumbnail_url: null,
+      availability: "unavailable",
+      availability_reason: "Private video",
+      canonical_url: null,
+    },
+  ],
+};
+
+describe("PlaylistPreviewPanel", () => {
+  it("renders playlist tracks and toggles selection", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <PlaylistPreviewPanel
+        playlist={samplePlaylist}
+        selected={new Set(["e1"])}
+        onChangeSelected={onChange}
+      />,
+    );
+
+    expect(screen.getByText("Retro Mixtape")).toBeInTheDocument();
+    expect(screen.getByText("Available Song")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /clear/i }));
+    expect(onChange).toHaveBeenCalledWith(new Set());
+  });
+});
+
+describe("DownloadConfig", () => {
+  it("enables Start download only when authorized and tracks selected", async () => {
+    const user = userEvent.setup();
+    const onStart = vi.fn();
+    const { rerender } = render(
+      <DownloadConfig
+        selectedTracks={[samplePlaylist.tracks[0]]}
+        format="mp3"
+        quality="192"
+        includeMetadata={true}
+        authorized={false}
+        busy={false}
+        onFormat={vi.fn()}
+        onQuality={vi.fn()}
+        onMetadata={vi.fn()}
+        onAuthorized={vi.fn()}
+        onStart={onStart}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: /start download/i })).toBeDisabled();
+
+    rerender(
+      <DownloadConfig
+        selectedTracks={[samplePlaylist.tracks[0]]}
+        format="mp3"
+        quality="192"
+        includeMetadata={true}
+        authorized={true}
+        busy={false}
+        onFormat={vi.fn()}
+        onQuality={vi.fn()}
+        onMetadata={vi.fn()}
+        onAuthorized={vi.fn()}
+        onStart={onStart}
+      />,
+    );
+
+    const btn = screen.getByRole("button", { name: /start download/i });
+    expect(btn).toBeEnabled();
+    await user.click(btn);
+    expect(onStart).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("CassetteDeck", () => {
+  it("switches retro cassette shell themes interactively", async () => {
+    const user = userEvent.setup();
+    render(
+      <CassetteDeck
+        mode="dubbing"
+        completed={2}
+        failed={0}
+        total={10}
+        format="mp3"
+        quality="192"
+      />,
+    );
+
+    const ddBtn = screen.getByRole("button", { name: /doordarshan teal/i });
+    expect(ddBtn).toHaveAttribute("aria-pressed", "false");
+    await user.click(ddBtn);
+    expect(ddBtn).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("ProcessingPanel", () => {
+  it("shows live progress, cassette deck, failure reasons, and cancel action", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    const job: JobSnapshot = {
+      job_id: "job_proc",
+      status: "PROCESSING",
+      created_at: "2026-12-25T10:00:00Z",
+      updated_at: "2026-12-25T10:00:10Z",
+      expires_at: "2026-12-25T10:30:00Z",
+      output_format: "mp3",
+      quality: "192",
+      seq: 3,
+      stage: "PROCESSING",
+      progress: 50,
+      eta_seconds: 30,
+      archive_available: false,
+      tracks: [
+        { entry_id: "e1", state: "COMPLETED", title: "Track One", error: null },
+        {
+          entry_id: "e2",
+          state: "FAILED",
+          title: "Track Two",
+          error: "TRACK_GEO_BLOCKED",
+          error_code: "TRACK_GEO_BLOCKED",
+          error_message: "Blocked in your region by the uploader or music label.",
+          error_retryable: false,
+        },
+      ],
+      errors: ["Blocked in your region by the uploader or music label."],
+    };
+
+    render(
+      <ProcessingPanel
+        job={job}
+        connection="sse"
+        onCancel={onCancel}
+        cancelling={false}
+      />,
+    );
+
+    expect(screen.getByTestId("cassette-deck")).toHaveAttribute("data-deck-mode", "jammed");
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(screen.getAllByText(/Blocked in your region/i).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: /cancel/i }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("CompletionPanel & ErrorBanner", () => {
+  it("renders partial completion, ZIP link, failure reasons, and retry action", async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+    const job: JobSnapshot = {
+      job_id: "job_done",
+      status: "PARTIALLY_COMPLETED",
+      created_at: "2026-12-25T10:00:00Z",
+      updated_at: "2026-12-25T10:01:00Z",
+      expires_at: "2026-12-25T10:31:00Z",
+      output_format: "mp3",
+      quality: "192",
+      seq: 8,
+      stage: "PARTIALLY_COMPLETED",
+      progress: 100,
+      eta_seconds: null,
+      archive_available: true,
+      tracks: [
+        { entry_id: "e1", state: "COMPLETED", title: "Track One", error: null },
+        {
+          entry_id: "e2",
+          state: "FAILED",
+          title: "Track Two",
+          error: "SOURCE_RATE_LIMITED",
+          error_code: "SOURCE_RATE_LIMITED",
+          error_message: "YouTube is temporarily rate limiting requests. Try again shortly.",
+          error_retryable: true,
+        },
+      ],
+      errors: ["YouTube is temporarily rate limiting requests. Try again shortly."],
+    };
+    const files: JobFile[] = [
+      {
+        file_id: "e1",
+        entry_id: "e1",
+        display_name: "01 - Track One.mp3",
+        size_bytes: 102400,
+        content_type: "audio/mpeg",
+        download_path: "/api/v1/jobs/job_done/files/e1",
+      },
+    ];
+
+    render(
+      <CompletionPanel
+        job={job}
+        files={files}
+        onRetry={onRetry}
+        onAnother={vi.fn()}
+        retrying={false}
+      />,
+    );
+
+    expect(screen.getByText("Partial download ready")).toBeInTheDocument();
+    expect(screen.getByText("01 - Track One.mp3")).toBeInTheDocument();
+    expect(screen.getByText(/temporarily rate limiting requests/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /retry failed/i }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders accessible alert banner for API errors", () => {
+    render(<ErrorBanner error={new ApiError(429, "RATE_LIMITED", "Too many requests.", true)} />);
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Too many requests.");
+    expect(alert).toHaveTextContent("You can try again.");
+  });
+});

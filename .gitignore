@@ -1,0 +1,56 @@
+# Secrets and local env
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/coverage/
+*.tsbuildinfo
+npm-debug.log*
+.pnpm-store/
+
+# Job storage and media
+storage/
+storage-test/
+backend/storage/
+*.mp3
+*.m4a
+*.mp4
+*.webm
+*.mkv
+*.wav
+*.flac
+*.opus
+*.zip
+
+# Tooling
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# Docker
+docker-data/
+
+# OS
+desktop.ini
