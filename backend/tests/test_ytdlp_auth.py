@@ -89,7 +89,7 @@ def test_cookies_arg_only_when_file_exists(tmp_path: Path) -> None:
         "--cookies",
         str(cookies),
         "--extractor-args",
-        "youtube:player_client=tv,web_safari,web,mweb",
+        "youtube:player_client=tv,web_safari,ios;player_skip=webpage",
     ]
     missing = tmp_path / "missing.txt"
     assert ytdlp_auth_args(_settings(ytdlp_cookies_file=str(missing))) == []
@@ -116,7 +116,7 @@ def test_download_passes_cookies_and_po_token(
     assert argv[argv.index("--cookies") + 1] == str(cookies)
     assert (
         argv[argv.index("--extractor-args") + 1]
-        == "youtube:player_client=tv,web_safari,web,mweb;po_token=web+tok"
+        == "youtube:player_client=tv,web_safari,ios;player_skip=webpage;po_token=web+tok"
     )
     # Options must come before the "--" separator and the URL.
     assert argv.index("--cookies") < argv.index("--")
@@ -144,7 +144,7 @@ def test_extract_passes_cookies_and_po_token(
     assert argv[argv.index("--cookies") + 1] == str(cookies)
     assert (
         argv[argv.index("--extractor-args") + 1]
-        == "youtube:player_client=tv,web_safari,web,mweb;po_token=web+tok"
+        == "youtube:player_client=tv,web_safari,ios;player_skip=webpage;po_token=web+tok"
     )
     assert argv.index("--cookies") < argv.index("--")
     assert argv[-1] == normalize_playlist_url(PLAYLIST_URL).canonical_url
@@ -235,7 +235,7 @@ def test_ytdlp_auth_args_resolves_relative_and_fallback_in_secrets_dir(
         "--cookies",
         str(cookie_file),
         "--extractor-args",
-        "youtube:player_client=tv,web_safari,web,mweb",
+        "youtube:player_client=tv,web_safari,ios;player_skip=webpage",
     ]
 
     settings2 = _settings(ytdlp_cookies_file="cookies.txt")
@@ -243,7 +243,7 @@ def test_ytdlp_auth_args_resolves_relative_and_fallback_in_secrets_dir(
         "--cookies",
         str(cookie_file),
         "--extractor-args",
-        "youtube:player_client=tv,web_safari,web,mweb",
+        "youtube:player_client=tv,web_safari,ios;player_skip=webpage",
     ]
 
 
