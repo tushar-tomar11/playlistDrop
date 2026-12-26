@@ -229,7 +229,8 @@ def test_signed_download_token_allows_cookieless_archive_and_blocks_invalid(
         assert ok_resp.headers["content-type"] == "application/zip"
 
         # Tampered token -> 404 (anti-enumeration)
-        bad_resp = anon.get(f"/api/v1/jobs/{job_id}/archive?dl_token={token[:-1]}0")
+        bad_char = "1" if token[-1] == "0" else "0"
+        bad_resp = anon.get(f"/api/v1/jobs/{job_id}/archive?dl_token={token[:-1]}{bad_char}")
         assert bad_resp.status_code == 404
 
         # Wrong job_id -> 404
