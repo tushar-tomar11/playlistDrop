@@ -179,6 +179,11 @@ def ytdlp_auth_args(settings: Settings) -> list[str]:
                     cookie_arg = path
             args += ["--cookies", str(cookie_arg)]
     token = settings.ytdlp_po_token.strip()
+    yt_args: list[str] = []
+    if "--cookies" in args:
+        yt_args.append("player_client=tv,web_safari,web,mweb")
     if token:
-        args += ["--extractor-args", f"youtube:po_token={token}"]
+        yt_args.append(f"po_token={token}")
+    if yt_args:
+        args += ["--extractor-args", "youtube:" + ";".join(yt_args)]
     return args

@@ -88,6 +88,8 @@ def test_cookies_arg_only_when_file_exists(tmp_path: Path) -> None:
     assert ytdlp_auth_args(_settings(ytdlp_cookies_file=str(cookies))) == [
         "--cookies",
         str(cookies),
+        "--extractor-args",
+        "youtube:player_client=tv,web_safari,web,mweb",
     ]
     missing = tmp_path / "missing.txt"
     assert ytdlp_auth_args(_settings(ytdlp_cookies_file=str(missing))) == []
@@ -112,7 +114,10 @@ def test_download_passes_cookies_and_po_token(
         monkeypatch, _settings(ytdlp_cookies_file=str(cookies), ytdlp_po_token="web+tok")
     )
     assert argv[argv.index("--cookies") + 1] == str(cookies)
-    assert argv[argv.index("--extractor-args") + 1] == "youtube:po_token=web+tok"
+    assert (
+        argv[argv.index("--extractor-args") + 1]
+        == "youtube:player_client=tv,web_safari,web,mweb;po_token=web+tok"
+    )
     # Options must come before the "--" separator and the URL.
     assert argv.index("--cookies") < argv.index("--")
     assert argv[-2:] == ["--", "https://www.youtube.com/watch?v=dQw4w9wgGcQ"]
@@ -137,7 +142,10 @@ def test_extract_passes_cookies_and_po_token(
         dump,
     )
     assert argv[argv.index("--cookies") + 1] == str(cookies)
-    assert argv[argv.index("--extractor-args") + 1] == "youtube:po_token=web+tok"
+    assert (
+        argv[argv.index("--extractor-args") + 1]
+        == "youtube:player_client=tv,web_safari,web,mweb;po_token=web+tok"
+    )
     assert argv.index("--cookies") < argv.index("--")
     assert argv[-1] == normalize_playlist_url(PLAYLIST_URL).canonical_url
 
@@ -205,8 +213,8 @@ def test_ytdlp_auth_args_copies_readonly_or_symlink_secret_mount(
     settings = Settings(_env_file=None, ytdlp_cookies_file=str(cookie_file))
     monkeypatch.setattr(Path, "is_symlink", lambda self: True)
     args = ytdlp_auth_args(settings)
-    assert len(args) == 2
     assert args[0] == "--cookies"
+    assert "--extractor-args" in args
     copied = Path(args[1])
     assert copied.is_file()
     assert copied != cookie_file
@@ -223,10 +231,20 @@ def test_ytdlp_auth_args_resolves_relative_and_fallback_in_secrets_dir(
     monkeypatch.setattr("app.core.binaries._SECRETS_DIR", secrets_dir)
 
     settings = _settings(ytdlp_cookies_file='"/etc/secrets/youtube-cookies.txt"')
-    assert ytdlp_auth_args(settings) == ["--cookies", str(cookie_file)]
+    assert ytdlp_auth_args(settings) == [
+        "--cookies",
+        str(cookie_file),
+        "--extractor-args",
+        "youtube:player_client=tv,web_safari,web,mweb",
+    ]
 
     settings2 = _settings(ytdlp_cookies_file="cookies.txt")
-    assert ytdlp_auth_args(settings2) == ["--cookies", str(cookie_file)]
+    assert ytdlp_auth_args(settings2) == [
+        "--cookies",
+        str(cookie_file),
+        "--extractor-args",
+        "youtube:player_client=tv,web_safari,web,mweb",
+    ]
 
 
 def test_dockerfile_appuser_in_render_secrets_group_1000() -> None:
