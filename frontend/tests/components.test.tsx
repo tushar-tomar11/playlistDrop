@@ -323,3 +323,95 @@ describe("Direct signed ZIP link & cold-start wake-up notice", () => {
     }
   });
 });
+
+describe("CassetteAudioPlayer (retro radio + live track playback)", () => {
+  it("starts in standby, plays Bharat Lo-Fi Radio in Auto mode while waiting, and switches modes", async () => {
+    const user = userEvent.setup();
+    const { CassetteAudioPlayer } = await import("@/components/cassette-audio-player");
+    render(
+      <CassetteAudioPlayer
+        tracks={[
+          { entry_id: "e1", state: "DOWNLOADING", title: "Chaiyya Chaiyya", error: null },
+        ]}
+      />,
+    );
+
+    const led = screen.getByTestId("audio-led-readout");
+    expect(led).toHaveTextContent(/standby/i);
+
+    await user.click(screen.getByRole("button", { name: /listen while dubbing/i }));
+    expect(screen.getByRole("button", { name: /pause audio/i })).toBeInTheDocument();
+    expect(led).toHaveTextContent(/on air · bharat lo-fi radio \(waiting for track 1/i);
+
+    await user.click(screen.getByRole("button", { name: /lo-fi radio/i }));
+    expect(screen.getByRole("button", { name: /lo-fi radio/i })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(led).toHaveTextContent(/fm 88\.9/i);
+
+    await user.click(screen.getByRole("button", { name: /my tracks/i }));
+    expect(led).toHaveTextContent(/waiting for track 1 to finish/i);
+
+    const muteBtn = screen.getByRole("button", { name: /mute audio/i });
+    await user.click(muteBtn);
+    expect(screen.getByRole("button", { name: /unmute audio/i })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("plays completed tracks via stream_url and advances with Next track", async () => {
+    const user = userEvent.setup();
+    const playSpy = vi
+      .spyOn(HTMLMediaElement.prototype, "play")
+      .mockImplementation(() => Promise.resolve());
+    const pauseSpy = vi
+      .spyOn(HTMLMediaElement.prototype, "pause")
+      .mockImplementation(() => {});
+    const loadSpy = vi
+      .spyOn(HTMLMediaElement.prototype, "load")
+      .mockImplementation(() => {});
+    try {
+      const { CassetteAudioPlayer } = await import("@/components/cassette-audio-player");
+      render(
+        <CassetteAudioPlayer
+          tracks={[
+            {
+              entry_id: "e1",
+              state: "COMPLETED",
+              title: "Tauba Tauba",
+              error: null,
+              stream_url: "https://backend.example.com/api/v1/jobs/j1/files/e1?inline=1&dl_token=t1",
+            },
+            {
+              entry_id: "e2",
+              state: "COMPLETED",
+              title: "Kesariya",
+              error: null,
+              stream_url: "https://backend.example.com/api/v1/jobs/j1/files/e2?inline=1&dl_token=t2",
+            },
+          ]}
+        />,
+      );
+
+      await user.click(screen.getByRole("button", { name: /listen while dubbing/i }));
+      const led = screen.getByTestId("audio-led-readout");
+      const audio = screen.getByTestId("cassette-track-audio") as HTMLAudioElement;
+      expect(led).toHaveTextContent("NOW PLAYING · 01 Tauba Tauba");
+      expect(audio.getAttribute("src")).toBe(
+        "https://backend.example.com/api/v1/jobs/j1/files/e1?inline=1&dl_token=t1",
+      );
+
+      await user.click(screen.getByRole("button", { name: /next track/i }));
+      expect(led).toHaveTextContent("NOW PLAYING · 02 Kesariya");
+      expect(audio.getAttribute("src")).toBe(
+        "https://backend.example.com/api/v1/jobs/j1/files/e2?inline=1&dl_token=t2",
+      );
+    } finally {
+      playSpy.mockRestore();
+      pauseSpy.mockRestore();
+      loadSpy.mockRestore();
+    }
+  });
+});

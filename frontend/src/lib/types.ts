@@ -41,6 +41,7 @@ export type JobTrack = {
   error_code?: string | null;
   error_message?: string | null;
   error_retryable?: boolean;
+  stream_url?: string | null;
 };
 
 export type JobSnapshot = {

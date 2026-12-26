@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Radio, Square } from "lucide-react";
 import { useEffect, useState } from "react";
+import { CassetteAudioPlayer } from "@/components/cassette-audio-player";
 import { CassetteDeck, type DeckMode } from "@/components/cassette-deck";
 import { getTrackFailureInfo } from "@/lib/error-reasons";
 import { formatDuration } from "@/lib/time";
@@ -83,6 +84,9 @@ export function ProcessingPanel({
         quality={job.quality}
         activeTrackTitle={activeTrack?.title ?? null}
       />
+
+      {/* Built-in Retro Indian Lo-Fi Radio + Live Completed Track Player */}
+      <CassetteAudioPlayer tracks={tracks} active={!TERMINAL.has(job.status)} />
 
       {/* Tape progress meter */}
       <div>

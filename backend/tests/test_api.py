@@ -248,3 +248,116 @@ def test_signed_download_token_allows_cookieless_archive_and_blocks_invalid(
     finally:
         monkeypatch.delenv("PUBLIC_BACKEND_URL", raising=False)
         get_settings.cache_clear()
+
+
+def test_mid_job_inline_track_streaming_with_signed_token(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from urllib.parse import parse_qs, urlparse
+
+    from app.core.config import get_settings
+    from app.jobs.protocols import JobState, TrackState
+
+    monkeypatch.setenv("PUBLIC_BACKEND_URL", "https://backend.example.com")
+    get_settings.cache_clear()
+    try:
+        client.get("/api/v1/session")
+        base_preview = _preview()
+        track2 = base_preview.tracks[0].model_copy(
+            update={
+                "entry_id": "entry-2",
+                "source_video_id": "vid22222222",
+                "position": 2,
+                "title": "Track Two",
+            }
+        )
+        preview = base_preview.model_copy(
+            update={
+                "tracks": [*base_preview.tracks, track2],
+                "total_discovered": 2,
+                "total_available": 2,
+            }
+        )
+        with patch.object(client.app.state.runtime.extractor, "extract", return_value=preview):
+            resolved = client.post(
+                "/api/v1/playlists/resolve",
+                json={"url": "https://www.youtube.com/playlist?list=PLabcdefghijk1234567890"},
+                headers=CSRF,
+            )
+        ref = resolved.json()["playlist_ref"]
+        e1 = resolved.json()["tracks"][0]["entry_id"]
+        e2 = resolved.json()["tracks"][1]["entry_id"]
+        with patch.object(client.app.state.runtime.runner, "submit", return_value=True):
+            created = client.post(
+                "/api/v1/jobs",
+                json={
+                    "playlist_ref": ref,
+                    "entry_ids": [e1, e2],
+                    "output_format": "mp3",
+                    "quality": "128",
+                    "authorization_confirmed": True,
+                },
+                headers={**CSRF, "Idempotency-Key": "mid-job-stream-1"},
+            )
+        assert created.status_code == 202
+        job_id = created.json()["job_id"]
+        rt = client.app.state.runtime
+        out_dir = rt.storage.job_dir(job_id) / "output"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        track_file = out_dir / "01 - Track One.mp3"
+        track_file.write_bytes(b"ID3mid-job-mp3-stream")
+
+        # Job is STILL PROCESSING (track 1 done, track 2 still downloading)
+        rt.job_manager.transition(job_id, JobState.QUEUED)
+        rt.job_manager.transition(job_id, JobState.PREPARING)
+        rt.job_manager.transition(job_id, JobState.PROCESSING)
+        rt.job_manager.update_track(
+            job_id,
+            e1,
+            state=TrackState.COMPLETED.value,
+            path=str(track_file),
+            size_bytes=len(b"ID3mid-job-mp3-stream"),
+        )
+        rt.job_manager.update_track(job_id, e2, state=TrackState.DOWNLOADING.value)
+
+        snap = client.get(f"/api/v1/jobs/{job_id}")
+        assert snap.status_code == 200
+        body = snap.json()
+        assert body["status"] == "PROCESSING"
+        t1 = next(t for t in body["tracks"] if t["entry_id"] == e1)
+        t2 = next(t for t in body["tracks"] if t["entry_id"] == e2)
+        assert isinstance(t1["stream_url"], str)
+        assert t1["stream_url"].startswith(
+            f"https://backend.example.com/api/v1/jobs/{job_id}/files/{e1}?inline=1&dl_token="
+        )
+        assert t2["stream_url"] is None
+
+        token = parse_qs(urlparse(t1["stream_url"]).query)["dl_token"][0]
+        anon = TestClient(client.app)
+
+        # Valid signed token streams inline while job is still PROCESSING
+        inline_resp = anon.get(f"/api/v1/jobs/{job_id}/files/{e1}?inline=1&dl_token={token}")
+        assert inline_resp.status_code == 200
+        assert inline_resp.headers["content-type"] == "audio/mpeg"
+        assert inline_resp.headers["content-disposition"].startswith("inline;")
+        assert inline_resp.headers.get("accept-ranges") == "bytes"
+        assert inline_resp.content == b"ID3mid-job-mp3-stream"
+
+        # Without inline=1, defaults to attachment
+        attach_resp = anon.get(f"/api/v1/jobs/{job_id}/files/{e1}?dl_token={token}")
+        assert attach_resp.status_code == 200
+        assert attach_resp.headers["content-disposition"].startswith("attachment;")
+
+        # Invalid/tampered token -> 404
+        bad_char = "1" if token[-1] == "0" else "0"
+        bad_resp = anon.get(
+            f"/api/v1/jobs/{job_id}/files/{e1}?inline=1&dl_token={token[:-1]}{bad_char}"
+        )
+        assert bad_resp.status_code == 404
+
+        # Token bound to e1 cannot access e2 -> 404
+        wrong_file = anon.get(f"/api/v1/jobs/{job_id}/files/{e2}?inline=1&dl_token={token}")
+        assert wrong_file.status_code == 404
+    finally:
+        monkeypatch.delenv("PUBLIC_BACKEND_URL", raising=False)
+        get_settings.cache_clear()

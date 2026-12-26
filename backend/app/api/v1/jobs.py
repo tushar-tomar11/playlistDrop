@@ -78,6 +78,7 @@ def _public_job(
                         "error_code": err_code,
                         "error_message": err_msg,
                         "error_retryable": err_retry if err_code else False,
+                        "stream_url": _track_stream_url(job, entry_id, row, sessions),
                     }
                 )
     completed = sum(1 for t in track_list if t.get("state") == TrackState.COMPLETED.value)
@@ -137,6 +138,31 @@ def _archive_download_url(
     return f"{base}{path}" if base else path
 
 
+def _track_stream_url(
+    job: dict[str, object],
+    entry_id: str,
+    row: dict[str, object],
+    sessions: SessionStore | None,
+) -> str | None:
+    if sessions is None or row.get("state") != TrackState.COMPLETED.value:
+        return None
+    raw_path = row.get("path")
+    if not isinstance(raw_path, str) or not raw_path:
+        return None
+    file_path = Path(raw_path)
+    if not file_path.is_file() or file_path.is_symlink():
+        return None
+    job_id = job.get("job_id")
+    session_id = job.get("session_id")
+    if not isinstance(job_id, str) or not isinstance(session_id, str):
+        return None
+    cfg = get_settings()
+    dl_token = sessions.create_download_token(job_id, session_id, file_id=entry_id)
+    path = f"{cfg.api_prefix}/jobs/{job_id}/files/{entry_id}?inline=1&dl_token={dl_token}"
+    base = cfg.public_backend_url.strip().rstrip("/")
+    return f"{base}{path}" if base else path
+
+
 def _authorized_download_job(
     request: Request,
     job_id: str,
@@ -159,16 +185,20 @@ def _authorized_download_job(
     return _owned_job(request, job_id)
 
 
-def _attachment_headers(filename: str) -> dict[str, str]:
+def _attachment_headers(filename: str, *, inline: bool = False) -> dict[str, str]:
     ascii_name = ascii_fallback_filename(filename).replace('"', "")
     encoded = quote(filename, safe="")
-    return {
+    disposition = "inline" if inline else "attachment"
+    headers = {
         "Content-Disposition": (
-            f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{encoded}'
+            f'{disposition}; filename="{ascii_name}"; filename*=UTF-8\'\'{encoded}'
         ),
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, no-store",
     }
+    if inline:
+        headers["Accept-Ranges"] = "bytes"
+    return headers
 
 
 def _owned_job(request: Request, job_id: str) -> dict[str, object]:
@@ -388,14 +418,31 @@ def download_archive(job_id: str, request: Request) -> FileResponse:
     )
 
 
+_STREAMABLE_JOB_STATES = {
+    JobState.PROCESSING.value,
+    JobState.PACKAGING.value,
+    JobState.COMPLETED.value,
+    JobState.PARTIALLY_COMPLETED.value,
+}
+
+
 @router.get("/jobs/{job_id}/files/{file_id}")
-def download_file(job_id: str, file_id: str, request: Request) -> FileResponse:
+def download_file(
+    job_id: str,
+    file_id: str,
+    request: Request,
+    inline: bool = False,
+) -> FileResponse:
     job = _authorized_download_job(request, job_id, file_id=file_id)
+    if str(job.get("state")) not in _STREAMABLE_JOB_STATES:
+        raise AppError("JOB_NOT_ELIGIBLE")
     tracks = job.get("tracks")
     if not isinstance(tracks, dict) or not isinstance(tracks.get(file_id), dict):
         raise AppError("NOT_FOUND")
     row = tracks[file_id]
     assert isinstance(row, dict)
+    if row.get("state") != TrackState.COMPLETED.value:
+        raise AppError("NOT_FOUND")
     path = Path(str(row.get("path") or ""))
     if not path.is_file() or path.is_symlink():
         raise AppError("NOT_FOUND")
@@ -413,7 +460,7 @@ def download_file(job_id: str, file_id: str, request: Request) -> FileResponse:
     return FileResponse(
         path,
         media_type=_CONTENT_TYPES.get(ext, "application/octet-stream"),
-        headers=_attachment_headers(name),
+        headers=_attachment_headers(name, inline=inline),
         background=BackgroundTask(rt.job_manager.end_download, job_id),
     )
 
