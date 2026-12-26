@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, api } from "@/lib/api";
+import { API_BASE, ApiError, api } from "@/lib/api";
 import { estimateAudioSize, estimateCopy } from "@/lib/estimate";
 import { bitrateKbps, coerceQuality, formatLabel, qualitiesFor, qualityLabel } from "@/lib/formats";
 import { clearStoredJobId, readStoredJobId, writeStoredJobId } from "@/lib/job-storage";
@@ -87,5 +87,46 @@ describe("api client", () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(init.credentials).toBe("include");
     expect(new Headers(init.headers).get("X-Requested-With")).toBe("XMLHttpRequest");
+  });
+
+  it("uses the direct API URL when proxy mode is off", () => {
+    expect(API_BASE).not.toBe("");
+  });
+
+  it("uses same-origin relative paths when NEXT_PUBLIC_USE_API_PROXY=true", async () => {
+    vi.stubEnv("NEXT_PUBLIC_USE_API_PROXY", "true");
+    vi.resetModules();
+    try {
+      const mod = await import("@/lib/api");
+      expect(mod.API_BASE).toBe("");
+      expect(mod.archiveUrl("job_1")).toBe("/api/v1/jobs/job_1/archive");
+      expect(mod.trackFileUrl("job_1", "t1")).toBe("/api/v1/jobs/job_1/files/t1");
+
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ session_id_public: "abc" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      await mod.ensureSession();
+      expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v1/session");
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
+  it("keeps the direct NEXT_PUBLIC_API_URL when proxy mode is not enabled", async () => {
+    vi.stubEnv("NEXT_PUBLIC_USE_API_PROXY", "false");
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.example.test");
+    vi.resetModules();
+    try {
+      const mod = await import("@/lib/api");
+      expect(mod.API_BASE).toBe("https://api.example.test");
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 });

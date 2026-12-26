@@ -10,7 +10,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from app.core.binaries import deno_binary
+from app.core.binaries import deno_binary, ytdlp_auth_args
 from app.core.config import Settings
 from app.core.logging_config import log_event
 from app.core.metrics import MetricsRegistry
@@ -241,6 +241,9 @@ class PlaylistExtractor:
         ]
         if deno:
             argv[1:1] = ["--js-runtimes", f"deno:{deno}"]
+        auth = ytdlp_auth_args(self._settings)
+        if auth:
+            argv[1:1] = auth
         try:
             completed = run_subprocess(
                 argv, timeout_s=float(self._settings.playlist_resolve_timeout_seconds)

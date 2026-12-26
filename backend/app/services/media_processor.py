@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from app.core.binaries import deno_binary, ffmpeg_binary, ffprobe_binary
+from app.core.binaries import deno_binary, ffmpeg_binary, ffprobe_binary, ytdlp_auth_args
 from app.core.config import Settings
 from app.services.media_formats import AudioFormat, AudioQuality, validate_format_quality
 from app.services.url_validation import canonicalize_watch_url
@@ -61,6 +61,9 @@ class MediaProcessor:
         ]
         if deno:
             argv[1:1] = ["--js-runtimes", f"deno:{deno}", "--remote-components", "ejs:github"]
+        auth = ytdlp_auth_args(self._settings)
+        if auth:
+            argv[1:1] = auth
         try:
             completed = run_subprocess(
                 argv, timeout_s=float(self._settings.max_track_duration_seconds)

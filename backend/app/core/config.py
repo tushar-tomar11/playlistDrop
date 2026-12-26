@@ -75,6 +75,19 @@ class Settings(BaseSettings):
     )
     deno_path: str = Field(default="", validation_alias=AliasChoices("DENO_PATH", "deno_path"))
 
+    # Optional YouTube auth for yt-dlp when the host IP is bot-checked (e.g. Render).
+    # YTDLP_COOKIES_FILE: path to a Netscape cookies.txt (Render Secret File:
+    # /etc/secrets/youtube-cookies.txt). YTDLP_PO_TOKEN: e.g. "web+..." / "mweb+...".
+    # Never log the cookie file contents or the PO token value.
+    ytdlp_cookies_file: str = Field(
+        default="",
+        validation_alias=AliasChoices("YTDLP_COOKIES_FILE", "ytdlp_cookies_file"),
+    )
+    ytdlp_po_token: str = Field(
+        default="",
+        validation_alias=AliasChoices("YTDLP_PO_TOKEN", "ytdlp_po_token"),
+    )
+
     @field_validator("session_cookie_samesite", mode="before")
     @classmethod
     def normalize_samesite(cls, value: object) -> object:

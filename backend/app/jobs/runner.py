@@ -325,6 +325,8 @@ class JobRunner:
                 self._metrics.inc("tracks_failed_total")
                 if exc.code in {"CONVERSION_FAILED", "VERIFICATION_FAILED"}:
                     self._metrics.inc("conversion_failures_total")
+                if exc.code == "SOURCE_RATE_LIMITED":
+                    self._metrics.inc("source_rate_limited_total")
             log_event(
                 logger,
                 logging.WARNING,

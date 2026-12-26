@@ -1,6 +1,13 @@
 import type { JobAccepted, JobFile, JobSnapshot, PlaylistPreview } from "@/lib/types";
 
-export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+// When NEXT_PUBLIC_USE_API_PROXY=true, call the API on the same origin
+// (/api/v1/...) and let the Next.js rewrite in next.config.ts forward it to the
+// backend, so the pd_session cookie stays first-party (Safari / strict browsers).
+// Otherwise call NEXT_PUBLIC_API_URL directly (local dev and tests).
+export const API_BASE =
+  process.env.NEXT_PUBLIC_USE_API_PROXY === "true"
+    ? ""
+    : (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000");
 
 export class ApiError extends Error {
   readonly status: number;

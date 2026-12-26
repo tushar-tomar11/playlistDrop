@@ -44,6 +44,32 @@ Manual alternative: **New > Web Service**, runtime **Docker**, root directory `b
 
 The frontend already sends `credentials: "include"` and opens job event streams with `withCredentials`, so the cross-site session cookie works once `SESSION_COOKIE_SAMESITE=none` is set.
 
+## Same-site API proxy on Vercel (Safari / strict cookie blocking)
+
+When the browser calls the Render backend directly, the `pd_session` cookie is a third-party cookie, and Safari (and other strict browsers) may drop it. Route the API through the Vercel origin instead:
+
+1. In the Vercel project `playlistdrop`, set `BACKEND_ORIGIN` = `https://<your-backend-domain>` (no trailing slash) and `NEXT_PUBLIC_USE_API_PROXY` = `true` for Production and Preview.
+2. Redeploy the frontend. `next.config.ts` then rewrites `/api/v1/*` to the backend, and the frontend calls `/api/v1/*` on its own origin, so the cookie is first-party.
+3. Check `https://playlistdrop-livid.vercel.app/api/v1/session` returns `200` and sets `pd_session`.
+
+Leave `NEXT_PUBLIC_USE_API_PROXY` unset for local development, where the frontend calls `NEXT_PUBLIC_API_URL` directly.
+
+## YouTube bot checks on Render (cookies / PO token)
+
+YouTube often answers datacenter IPs (including Render) with "Sign in to confirm you're not a bot" or HTTP 429. The backend reports this as `SOURCE_RATE_LIMITED`. Optional yt-dlp authentication can get past it:
+
+**Option A: cookies file (recommended)**
+
+1. In a private/incognito browser window, sign in to a YouTube account (use a secondary account, not your main one), open `https://www.youtube.com/robots.txt`, then export cookies for youtube.com in Netscape `cookies.txt` format with a "Get cookies.txt" style browser extension. Close the private window without signing out, otherwise the exported cookies are invalidated.
+2. In Render, open `playlistdrop-backend` > **Environment** > **Secret Files** > **Add Secret File**. Set **Filename** to `youtube-cookies.txt` and paste the file contents. Render mounts it at `/etc/secrets/youtube-cookies.txt`.
+3. On the same page, add the environment variable `YTDLP_COOKIES_FILE` = `/etc/secrets/youtube-cookies.txt` and save. Render redeploys; then retry a download.
+
+**Option B: PO token**
+
+Set `YTDLP_PO_TOKEN` to a PO token such as `web+<token>` or `mweb+<token>`. PO tokens expire, so cookies are usually easier to maintain.
+
+Both options are off when unset. If the cookies path is missing, a directory, or a symlink, the `--cookies` flag is skipped. Cookie contents and PO token values are never logged. Treat `cookies.txt` like a password: never commit it.
+
 ## Notes
 
 - Storage is ephemeral. Downloads disappear on redeploy or restart, which matches the short file-expiration window.
