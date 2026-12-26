@@ -75,3 +75,15 @@ Both options are off when unset. If the cookies path is missing, a directory, or
 - Storage is ephemeral. Downloads disappear on redeploy or restart, which matches the short file-expiration window.
 - Free Render instances sleep when idle; the first request after sleep is slow and in-memory jobs are lost.
 - YouTube may block datacenter IPs. If tracks fail in production with bot-check errors, that is a source restriction, not a container problem.
+
+### Option C: Bundled bgutil PO-token provider + optional residential proxy
+
+The backend Docker image bundles the lightweight Deno `bgutil-ytdlp-pot-provider` HTTP server (`127.0.0.1:4416`) via `backend/start.sh` and sets `YTDLP_POT_PROVIDER_URL=http://127.0.0.1:4416` automatically when it starts. If YouTube still blocks a shared datacenter IP, set `YTDLP_PROXY` (e.g. `http://user:pass@host:port` or `socks5://...`); proxy URLs and credentials are never logged.
+
+### Direct signed ZIP downloads (`PUBLIC_BACKEND_URL`)
+
+Set `PUBLIC_BACKEND_URL=https://playlistdrop-backend.onrender.com` on the backend so completed jobs include a short-lived HMAC-signed `archive_download_url` (`dl_token`, valid 10 minutes). This streams large ZIP archives directly from the backend without hitting Vercel's proxy timeout or Safari third-party cookie blocking.
+
+## Alternative $0 host: Hugging Face Spaces (Docker, 16 GB RAM)
+
+If you want more RAM than Render's 512 MB free tier at $0/month, create a Docker Space on Hugging Face Spaces (2 vCPU, 16 GB RAM, 48-hour idle sleep) pointing to `backend/Dockerfile`, set `PORT=7860` (or let HF inject it), `FRONTEND_URL`, `PUBLIC_BACKEND_URL`, `SESSION_COOKIE_SAMESITE=none`, and point Vercel's `BACKEND_ORIGIN` at the Space URL.

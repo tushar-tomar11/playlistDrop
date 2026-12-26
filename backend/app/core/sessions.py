@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
 import threading
 import time
@@ -16,6 +17,7 @@ class SessionStore:
         self._max = settings.max_sessions
         self._ttl = 24 * 3600
         self._sse_limit = settings.rate_limit_sse_per_session
+        self._dl_secret = secrets.token_bytes(32)
 
     def create(self) -> str:
         token = secrets.token_urlsafe(32)
@@ -56,6 +58,35 @@ class SessionStore:
                 self._sse.pop(token, None)
             else:
                 self._sse[token] = current - 1
+
+    def create_download_token(
+        self,
+        job_id: str,
+        session_id: str,
+        file_id: str | None = None,
+        ttl_seconds: int = 600,
+    ) -> str:
+        exp = int(time.time()) + ttl_seconds
+        msg = f"{exp}:{job_id}:{session_id}:{file_id or ''}".encode()
+        sig = hmac.new(self._dl_secret, msg, hashlib.sha256).hexdigest()
+        return f"{exp}.{sig}"
+
+    def verify_download_token(
+        self,
+        token: str,
+        job_id: str,
+        session_id: str,
+        file_id: str | None = None,
+    ) -> bool:
+        parts = token.split(".", 1)
+        if len(parts) != 2 or not parts[0].isdigit():
+            return False
+        exp = int(parts[0])
+        if exp < int(time.time()):
+            return False
+        msg = f"{exp}:{job_id}:{session_id}:{file_id or ''}".encode()
+        expected = hmac.new(self._dl_secret, msg, hashlib.sha256).hexdigest()
+        return hmac.compare_digest(parts[1], expected)
 
     def sweep(self) -> None:
         with self._lock:

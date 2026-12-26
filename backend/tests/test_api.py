@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import pytest
 from app.schemas.playlist import PlaylistPreview, TrackPreview
 from fastapi.testclient import TestClient
 
@@ -155,3 +156,94 @@ def test_openapi_available(client: TestClient) -> None:
     response = client.get("/openapi.json")
     assert response.status_code == 200
     assert "/api/v1/jobs" in response.text
+
+
+def test_signed_download_token_allows_cookieless_archive_and_blocks_invalid(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from urllib.parse import parse_qs, urlparse
+
+    from app.core.config import get_settings
+    from app.core.logging_config import _sanitize_value
+    from app.jobs.protocols import JobState, TrackState
+
+    monkeypatch.setenv("PUBLIC_BACKEND_URL", "https://backend.example.com")
+    get_settings.cache_clear()
+    try:
+        client.get("/api/v1/session")
+        with patch.object(client.app.state.runtime.extractor, "extract", return_value=_preview()):
+            resolved = client.post(
+                "/api/v1/playlists/resolve",
+                json={"url": "https://www.youtube.com/playlist?list=PLabcdefghijk1234567890"},
+                headers=CSRF,
+            )
+        ref = resolved.json()["playlist_ref"]
+        entry = resolved.json()["tracks"][0]["entry_id"]
+        with patch.object(client.app.state.runtime.runner, "submit", return_value=True):
+            created = client.post(
+                "/api/v1/jobs",
+                json={
+                    "playlist_ref": ref,
+                    "entry_ids": [entry],
+                    "output_format": "mp3",
+                    "quality": "128",
+                    "authorization_confirmed": True,
+                },
+                headers={**CSRF, "Idempotency-Key": "signed-dl-1"},
+            )
+        assert created.status_code == 202
+        job_id = created.json()["job_id"]
+        rt = client.app.state.runtime
+        out_dir = rt.storage.job_dir(job_id) / "output"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        track_file = out_dir / "01 - Track One.mp3"
+        track_file.write_bytes(b"ID3fake-mp3-data")
+
+        rt.job_manager.transition(job_id, JobState.QUEUED)
+        rt.job_manager.transition(job_id, JobState.PREPARING)
+        rt.job_manager.transition(job_id, JobState.PROCESSING)
+        rt.job_manager.update_track(
+            job_id,
+            entry,
+            state=TrackState.COMPLETED.value,
+            path=str(track_file),
+            size_bytes=len(b"ID3fake-mp3-data"),
+        )
+        rt.job_manager.transition(job_id, JobState.PACKAGING)
+        rt.job_manager.transition(job_id, JobState.COMPLETED)
+
+        snap = client.get(f"/api/v1/jobs/{job_id}")
+        assert snap.status_code == 200
+        dl_url = snap.json()["archive_download_url"]
+        assert isinstance(dl_url, str)
+        assert dl_url.startswith(f"https://backend.example.com/api/v1/jobs/{job_id}/archive?dl_token=")
+        assert _sanitize_value("message", dl_url) == "[redacted-url]"
+
+        parsed = urlparse(dl_url)
+        token = parse_qs(parsed.query)["dl_token"][0]
+
+        # Fresh cookieless client (e.g. Safari direct download) succeeds with valid dl_token
+        anon = TestClient(client.app)
+        ok_resp = anon.get(f"/api/v1/jobs/{job_id}/archive?dl_token={token}")
+        assert ok_resp.status_code == 200
+        assert ok_resp.headers["content-type"] == "application/zip"
+
+        # Tampered token -> 404 (anti-enumeration)
+        bad_resp = anon.get(f"/api/v1/jobs/{job_id}/archive?dl_token={token[:-1]}0")
+        assert bad_resp.status_code == 404
+
+        # Wrong job_id -> 404
+        wrong_job = anon.get(f"/api/v1/jobs/nonexistent_job/archive?dl_token={token}")
+        assert wrong_job.status_code == 404
+
+        # Expired token -> 404
+        job_rec = rt.job_manager.get(job_id)
+        assert job_rec is not None
+        expired = client.app.state.sessions.create_download_token(
+            job_id, str(job_rec["session_id"]), ttl_seconds=-10
+        )
+        exp_resp = anon.get(f"/api/v1/jobs/{job_id}/archive?dl_token={expired}")
+        assert exp_resp.status_code == 404
+    finally:
+        monkeypatch.delenv("PUBLIC_BACKEND_URL", raising=False)
+        get_settings.cache_clear()

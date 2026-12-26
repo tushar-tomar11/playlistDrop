@@ -96,7 +96,7 @@ export function CompletionPanel({
       <div className="flex flex-wrap items-center gap-3">
         {job.archive_available ? (
           <a
-            href={archiveUrl(job.job_id)}
+            href={job.archive_download_url || archiveUrl(job.job_id)}
             className="deck-btn inline-flex h-11 items-center gap-2 rounded-lg bg-accent px-5 text-sm font-semibold text-white hover:bg-accent-hover"
           >
             <Download className="h-4 w-4" aria-hidden />

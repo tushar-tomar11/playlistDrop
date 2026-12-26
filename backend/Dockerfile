@@ -1,4 +1,6 @@
 # PlaylistDrop FastAPI backend (single worker: job state is in-memory).
+FROM brainicism/bgutil-ytdlp-pot-provider:2.0.2-deno AS bgutil
+
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -13,7 +15,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg curl unzip ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Deno lets yt-dlp solve YouTube JS signature / n-challenges.
+# Deno lets yt-dlp solve YouTube JS signature / n-challenges and runs bgutil PO-token server.
 ARG TARGETARCH=amd64
 ARG DENO_VERSION=v2.9.10
 RUN set -eux; \
@@ -31,6 +33,7 @@ RUN set -eux; \
     ffprobe -version | head -n 1
 
 COPY --from=ghcr.io/astral-sh/uv:0.12.0 /uv /uvx /usr/local/bin/
+COPY --from=bgutil /app /opt/bgutil
 
 WORKDIR /app
 
@@ -39,13 +42,14 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY app ./app
-RUN uv sync --frozen --no-dev
+COPY start.sh ./start.sh
+RUN uv sync --frozen --no-dev && chmod 0755 /app/start.sh
 
 # Render mounts Secret Files under /etc/secrets readable by group 1000.
 RUN groupadd -f --gid 1000 appgroup \
     && useradd --create-home --uid 10001 --gid 1000 --shell /usr/sbin/nologin appuser \
     && mkdir -p /tmp/playlistdrop-storage /tmp/deno-cache \
-    && chown -R appuser:appgroup /app /tmp/playlistdrop-storage /tmp/deno-cache
+    && chown -R appuser:appgroup /app /opt/bgutil /tmp/playlistdrop-storage /tmp/deno-cache
 
 ENV HOME=/home/appuser \
     DENO_DIR=/tmp/deno-cache \
@@ -58,4 +62,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD curl -fsS "http://127.0.0.1:${PORT:-8000}/health/live" || exit 1
 
-CMD ["sh", "-c", "exec uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
+CMD ["/app/start.sh"]

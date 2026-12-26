@@ -13,6 +13,7 @@ from starlette.background import BackgroundTask
 
 from app.api.deps import client_ip, require_session, runtime
 from app.core.config import get_settings
+from app.core.sessions import SessionStore
 from app.jobs.protocols import JobState, TrackState
 from app.schemas.jobs import CreateJobRequest
 from app.services.archive import archive_filename, package_job
@@ -49,7 +50,10 @@ def _iso(ts: object) -> str | None:
     return None
 
 
-def _public_job(job: dict[str, object]) -> dict[str, object]:
+def _public_job(
+    job: dict[str, object],
+    sessions: SessionStore | None = None,
+) -> dict[str, object]:
     tracks = job.get("tracks")
     track_list: list[dict[str, object]] = []
     if isinstance(tracks, dict):
@@ -100,8 +104,11 @@ def _public_job(job: dict[str, object]) -> dict[str, object]:
         "eta_seconds": None,
         "completed_tracks": completed,
         "failed_tracks": failed,
-        "archive_available": state
-        in {JobState.COMPLETED.value, JobState.PARTIALLY_COMPLETED.value},
+        "archive_available": (
+            archive_ready := state
+            in {JobState.COMPLETED.value, JobState.PARTIALLY_COMPLETED.value}
+        ),
+        "archive_download_url": _archive_download_url(job, sessions) if archive_ready else None,
         "tracks": track_list,
         "errors": list(
             dict.fromkeys(
@@ -111,6 +118,45 @@ def _public_job(job: dict[str, object]) -> dict[str, object]:
             )
         ),
     }
+
+
+def _archive_download_url(
+    job: dict[str, object],
+    sessions: SessionStore | None,
+) -> str | None:
+    if sessions is None:
+        return None
+    job_id = job.get("job_id")
+    session_id = job.get("session_id")
+    if not isinstance(job_id, str) or not isinstance(session_id, str):
+        return None
+    cfg = get_settings()
+    dl_token = sessions.create_download_token(job_id, session_id)
+    path = f"{cfg.api_prefix}/jobs/{job_id}/archive?dl_token={dl_token}"
+    base = cfg.public_backend_url.strip().rstrip("/")
+    return f"{base}{path}" if base else path
+
+
+def _authorized_download_job(
+    request: Request,
+    job_id: str,
+    file_id: str | None = None,
+) -> dict[str, object]:
+    dl_token = request.query_params.get("dl_token", "").strip()
+    if dl_token:
+        job = runtime(request).job_manager.get(job_id)
+        if job is None:
+            raise AppError("NOT_FOUND")
+        owner_session = job.get("session_id")
+        store = getattr(request.app.state, "sessions", None)
+        if (
+            not isinstance(owner_session, str)
+            or not isinstance(store, SessionStore)
+            or not store.verify_download_token(dl_token, job_id, owner_session, file_id)
+        ):
+            raise AppError("NOT_FOUND")
+        return job
+    return _owned_job(request, job_id)
 
 
 def _attachment_headers(filename: str) -> dict[str, str]:
@@ -236,7 +282,8 @@ def create_job(body: CreateJobRequest, request: Request) -> Response:
 @router.get("/jobs/{job_id}")
 def get_job(job_id: str, request: Request) -> dict[str, object]:
     job = _owned_job(request, job_id)
-    return _public_job(job)
+    store = getattr(request.app.state, "sessions", None)
+    return _public_job(job, store if isinstance(store, SessionStore) else None)
 
 
 @router.get("/jobs/{job_id}/events")
@@ -266,7 +313,8 @@ async def job_events(job_id: str, request: Request) -> StreamingResponse:
                 if job is None:
                     yield 'event: terminal\ndata: {"status":"EXPIRED"}\n\n'
                     return
-                payload = json.dumps(_public_job(job))
+                sessions_arg = store if isinstance(store, SessionStore) else None
+                payload = json.dumps(_public_job(job, sessions_arg))
                 yield f"event: snapshot\ndata: {payload}\n\n"
                 if str(job.get("state")) in terminal:
                     yield f"event: terminal\ndata: {payload}\n\n"
@@ -310,7 +358,7 @@ def list_files(job_id: str, request: Request) -> dict[str, object]:
 
 @router.get("/jobs/{job_id}/archive")
 def download_archive(job_id: str, request: Request) -> FileResponse:
-    job = _owned_job(request, job_id)
+    job = _authorized_download_job(request, job_id)
     if str(job.get("state")) not in {
         JobState.COMPLETED.value,
         JobState.PARTIALLY_COMPLETED.value,
@@ -342,7 +390,7 @@ def download_archive(job_id: str, request: Request) -> FileResponse:
 
 @router.get("/jobs/{job_id}/files/{file_id}")
 def download_file(job_id: str, file_id: str, request: Request) -> FileResponse:
-    job = _owned_job(request, job_id)
+    job = _authorized_download_job(request, job_id, file_id=file_id)
     tracks = job.get("tracks")
     if not isinstance(tracks, dict) or not isinstance(tracks.get(file_id), dict):
         raise AppError("NOT_FOUND")

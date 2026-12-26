@@ -255,3 +255,71 @@ describe("CompletionPanel & ErrorBanner", () => {
     expect(alert).toHaveTextContent("You can try again.");
   });
 });
+
+describe("Direct signed ZIP link & cold-start wake-up notice", () => {
+  it("uses job.archive_download_url when present", () => {
+    const job: JobSnapshot = {
+      job_id: "job_direct",
+      status: "COMPLETED",
+      created_at: "2026-12-26T10:00:00Z",
+      updated_at: "2026-12-26T10:01:00Z",
+      expires_at: "2026-12-26T10:31:00Z",
+      output_format: "mp3",
+      quality: "192",
+      seq: 5,
+      stage: "COMPLETED",
+      progress: 100,
+      eta_seconds: null,
+      archive_available: true,
+      archive_download_url: "https://backend.example.com/api/v1/jobs/job_direct/archive?dl_token=123.abc",
+      tracks: [{ entry_id: "e1", state: "COMPLETED", title: "Track One", error: null }],
+      errors: [],
+    };
+    render(
+      <CompletionPanel
+        job={job}
+        files={[]}
+        onRetry={vi.fn()}
+        onAnother={vi.fn()}
+        retrying={false}
+      />,
+    );
+    const link = screen.getByRole("link", { name: /download zip/i });
+    expect(link).toHaveAttribute(
+      "href",
+      "https://backend.example.com/api/v1/jobs/job_direct/archive?dl_token=123.abc",
+    );
+  });
+
+  it("shows cold-start wake-up notice when initial session takes >4s", async () => {
+    vi.useFakeTimers();
+    const origMatchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    });
+    try {
+      const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+      const { DropApp } = await import("@/components/drop-app");
+      const { act } = await import("@testing-library/react");
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(() => new Promise(() => {}));
+      const qc = new QueryClient();
+      render(
+        <QueryClientProvider client={qc}>
+          <DropApp />
+        </QueryClientProvider>,
+      );
+      expect(screen.queryByTestId("cold-start-notice")).not.toBeInTheDocument();
+      await act(async () => {
+        vi.advanceTimersByTime(4100);
+      });
+      expect(screen.getByTestId("cold-start-notice")).toHaveTextContent(/warming up the tape deck/i);
+      fetchSpy.mockRestore();
+    } finally {
+      Object.defineProperty(window, "matchMedia", { writable: true, value: origMatchMedia });
+      vi.useRealTimers();
+    }
+  });
+});

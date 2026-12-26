@@ -266,3 +266,31 @@ def test_ytdlp_auth_args_reads_projected_secret_under_dot_data(
     args = ytdlp_auth_args(settings)
     assert args[0] == "--cookies"
     assert Path(args[1]).read_text(encoding="utf-8") == "# Netscape HTTP Cookie File\n"
+
+
+def test_ytdlp_auth_args_proxy_and_pot_provider_without_cookies() -> None:
+    settings = _settings(
+        ytdlp_proxy="http://user:pass@proxy.example:8080",
+        ytdlp_pot_provider_url="http://127.0.0.1:4416",
+    )
+    args = ytdlp_auth_args(settings)
+    assert args == [
+        "--proxy",
+        "http://user:pass@proxy.example:8080",
+        "--extractor-args",
+        "youtubepot-bgutilhttp:base_url=http://127.0.0.1:4416",
+    ]
+    assert "player_skip=webpage" not in " ".join(args)
+
+
+def test_ytdlp_auth_args_pot_provider_combines_with_cookies(tmp_path: Path) -> None:
+    cookie_file = tmp_path / "cookies.txt"
+    cookie_file.write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
+    settings = _settings(
+        ytdlp_cookies_file=str(cookie_file),
+        ytdlp_pot_provider_url="http://127.0.0.1:4416",
+    )
+    args = ytdlp_auth_args(settings)
+    assert "--cookies" in args
+    assert "youtubepot-bgutilhttp:base_url=http://127.0.0.1:4416" in args
+    assert "youtube:player_client=tv,web_safari,ios;player_skip=webpage" in args

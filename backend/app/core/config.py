@@ -87,6 +87,18 @@ class Settings(BaseSettings):
         default="",
         validation_alias=AliasChoices("YTDLP_PO_TOKEN", "ytdlp_po_token"),
     )
+    ytdlp_proxy: str = Field(
+        default="",
+        validation_alias=AliasChoices("YTDLP_PROXY", "ytdlp_proxy"),
+    )
+    ytdlp_pot_provider_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("YTDLP_POT_PROVIDER_URL", "ytdlp_pot_provider_url"),
+    )
+    public_backend_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("PUBLIC_BACKEND_URL", "public_backend_url"),
+    )
 
     @field_validator("session_cookie_samesite", mode="before")
     @classmethod

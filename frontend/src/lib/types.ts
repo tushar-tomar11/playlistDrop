@@ -58,6 +58,7 @@ export type JobSnapshot = {
   completed_tracks?: number;
   failed_tracks?: number;
   archive_available: boolean;
+  archive_download_url?: string | null;
   tracks: JobTrack[];
   errors: string[];
 };

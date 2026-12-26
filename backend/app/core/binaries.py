@@ -178,6 +178,12 @@ def ytdlp_auth_args(settings: Settings) -> list[str]:
                     )
                     cookie_arg = path
             args += ["--cookies", str(cookie_arg)]
+    proxy = settings.ytdlp_proxy.strip()
+    if proxy:
+        args += ["--proxy", proxy]
+    pot_url = settings.ytdlp_pot_provider_url.strip()
+    if pot_url:
+        args += ["--extractor-args", f"youtubepot-bgutilhttp:base_url={pot_url}"]
     token = settings.ytdlp_po_token.strip()
     yt_args: list[str] = []
     if "--cookies" in args:

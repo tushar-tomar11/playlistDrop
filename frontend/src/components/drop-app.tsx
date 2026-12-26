@@ -52,12 +52,19 @@ export function DropApp() {
   const [job, setJob] = useState<JobSnapshot | null>(null);
   const [connection, setConnection] = useState<"sse" | "poll" | "offline">("poll");
   const [banner, setBanner] = useState<unknown>(null);
+  const [sessionPending, setSessionPending] = useState(true);
+  const [wakingUp, setWakingUp] = useState(false);
   const esRef = useRef<EventSource | null>(null);
 
   useEffect(() => {
-    void ensureSession().catch(() => {
-      setBanner(new Error("Could not start a session. Is the API running on port 8000?"));
-    });
+    void ensureSession()
+      .catch(() => {
+        setBanner(new Error("Could not start a session. Is the API running on port 8000?"));
+      })
+      .finally(() => {
+        setSessionPending(false);
+        setWakingUp(false);
+      });
   }, []);
 
   const resolveMut = useMutation({
@@ -204,6 +211,14 @@ export function DropApp() {
     return playlist.tracks.filter((t) => selected.has(t.entry_id) && t.availability === "available");
   }, [playlist, selected]);
 
+  const isSlowRequest = resolveMut.isPending || sessionPending;
+  useEffect(() => {
+    if (!isSlowRequest) return;
+    const timer = window.setTimeout(() => setWakingUp(true), 4000);
+    return () => window.clearTimeout(timer);
+  }, [isSlowRequest]);
+  const showWakingUp = wakingUp && isSlowRequest;
+
   const view: Step = jobId && step === "landing" ? "processing" : step;
 
   function reset() {
@@ -237,6 +252,20 @@ export function DropApp() {
           </div>
         ) : null}
 
+        {showWakingUp ? (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="cold-start-notice"
+            className="mb-6 flex items-center gap-3 rounded-xl border-2 border-accent/40 bg-surface-elevated px-4 py-3 font-mono text-xs text-foreground shadow-sm"
+          >
+            <Disc3 className="h-4 w-4 shrink-0 animate-spin text-accent" aria-hidden />
+            <span>
+              Warming up the tape deck — the free server wakes in ~30–50s after being idle…
+            </span>
+          </div>
+        ) : null}
+
         {view === "landing" ? (
           <Landing
             url={url}
@@ -244,6 +273,7 @@ export function DropApp() {
             onPaste={() => void paste()}
             onFetch={() => {
               setBanner(null);
+              setWakingUp(false);
               resolveMut.mutate(url);
             }}
             loading={resolveMut.isPending}

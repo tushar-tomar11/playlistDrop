@@ -79,9 +79,12 @@ class MediaProcessor:
                 err_lines[-1] if err_lines else "",
             )
             logger.warning(
-                "yt-dlp download failed (cookies_used=%s, po_token_used=%s): %s",
+                "yt-dlp download failed (cookies_used=%s, po_token_used=%s, "
+                "proxy_used=%s, pot_provider_used=%s): %s",
                 "--cookies" in auth,
-                "--extractor-args" in auth,
+                bool(self._settings.ytdlp_po_token.strip()),
+                "--proxy" in auth,
+                "youtubepot-bgutilhttp" in " ".join(auth),
                 re.sub(r"https?://\S+", "<url>", first_err)[:240],
             )
             raise classify_ytdlp_error(stderr_text)
