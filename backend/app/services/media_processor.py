@@ -72,6 +72,17 @@ class MediaProcessor:
             raise AppError("TRACK_TIMEOUT") from exc
         if completed.returncode != 0:
             stderr_text = completed.stderr.decode("utf-8", errors="replace")
+            err_lines = [ln.strip() for ln in stderr_text.splitlines() if ln.strip()]
+            first_err = next(
+                (ln for ln in err_lines if "ERROR:" in ln),
+                err_lines[-1] if err_lines else "",
+            )
+            logger.warning(
+                "yt-dlp download failed (cookies_used=%s, po_token_used=%s): %s",
+                "--cookies" in auth,
+                "--extractor-args" in auth,
+                first_err[:240],
+            )
             raise classify_ytdlp_error(stderr_text)
         matches = list(dest_dir.glob(f"{video_id}.*"))
         files = [p for p in matches if p.is_file() and p.suffix != ".part"]
