@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -81,7 +82,7 @@ class MediaProcessor:
                 "yt-dlp download failed (cookies_used=%s, po_token_used=%s): %s",
                 "--cookies" in auth,
                 "--extractor-args" in auth,
-                first_err[:240],
+                re.sub(r"https?://\S+", "<url>", first_err)[:240],
             )
             raise classify_ytdlp_error(stderr_text)
         matches = list(dest_dir.glob(f"{video_id}.*"))
