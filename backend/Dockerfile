@@ -41,9 +41,11 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY app ./app
 RUN uv sync --frozen --no-dev
 
-RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin appuser \
+# Render mounts Secret Files under /etc/secrets readable by group 1000.
+RUN groupadd -f --gid 1000 appgroup \
+    && useradd --create-home --uid 10001 --gid 1000 --shell /usr/sbin/nologin appuser \
     && mkdir -p /tmp/playlistdrop-storage /tmp/deno-cache \
-    && chown -R appuser:appuser /app /tmp/playlistdrop-storage /tmp/deno-cache
+    && chown -R appuser:appgroup /app /tmp/playlistdrop-storage /tmp/deno-cache
 
 ENV HOME=/home/appuser \
     DENO_DIR=/tmp/deno-cache \

@@ -211,3 +211,24 @@ def test_ytdlp_auth_args_copies_readonly_or_symlink_secret_mount(
     assert copied.is_file()
     assert copied != cookie_file
     assert copied.read_text(encoding="utf-8") == "# Netscape HTTP Cookie File\n"
+
+
+def test_ytdlp_auth_args_resolves_relative_and_fallback_in_secrets_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    secrets_dir = tmp_path / "secrets"
+    secrets_dir.mkdir()
+    cookie_file = secrets_dir / "cookies.txt"
+    cookie_file.write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
+    monkeypatch.setattr("app.core.binaries._SECRETS_DIR", secrets_dir)
+
+    settings = _settings(ytdlp_cookies_file='"/etc/secrets/youtube-cookies.txt"')
+    assert ytdlp_auth_args(settings) == ["--cookies", str(cookie_file)]
+
+    settings2 = _settings(ytdlp_cookies_file="cookies.txt")
+    assert ytdlp_auth_args(settings2) == ["--cookies", str(cookie_file)]
+
+
+def test_dockerfile_appuser_in_render_secrets_group_1000() -> None:
+    dockerfile = (Path(__file__).resolve().parents[1] / "Dockerfile").read_text(encoding="utf-8")
+    assert "--gid 1000" in dockerfile
