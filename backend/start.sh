@@ -1,8 +1,9 @@
 #!/bin/sh
 set -eu
 
+export DENO_V8_FLAGS="${DENO_V8_FLAGS:---max-old-space-size=128}"
 BGUTIL_PORT="${BGUTIL_PORT:-4416}"
-if [ -f /opt/bgutil/src/main.ts ] && command -v deno >/dev/null 2>&1; then
+if [ "${ENABLE_BGUTIL:-0}" = "1" ] && [ -f /opt/bgutil/src/main.ts ] && command -v deno >/dev/null 2>&1; then
   (
     cd /opt/bgutil
     DENO_DIR=/opt/bgutil/.cache/deno DENO_NO_PROMPT=1 DENO_NO_UPDATE_CHECK=1 \
