@@ -50,6 +50,32 @@ def _writable_cookies_copy(source: Path) -> Path:
     return dest
 
 
+
+def _list_names(directory: Path) -> list[str]:
+    try:
+        if directory.is_dir():
+            return sorted((p.name for p in directory.iterdir()), key=str.lower)
+    except OSError as exc:
+        return [f"<unreadable:{type(exc).__name__}>"]
+    return []
+
+
+def _secret_data_dirs() -> list[Path]:
+    """Kubernetes/Render projected secret volumes keep the real files under ..data."""
+    dirs: list[Path] = []
+    data = _SECRETS_DIR / "..data"
+    if data.is_dir():
+        dirs.append(data)
+    try:
+        if _SECRETS_DIR.is_dir():
+            for entry in _SECRETS_DIR.iterdir():
+                if entry.name.startswith("..") and entry.name != "..data" and entry.is_dir():
+                    dirs.append(entry)
+    except OSError:
+        pass
+    return dirs
+
+
 def _resolve_cookies_path(configured: str) -> Path | None:
     """Resolve configured cookies path, with fallback for Render /etc/secrets mounts."""
     cleaned = configured.strip().strip('"').strip("'").strip()
@@ -62,6 +88,13 @@ def _resolve_cookies_path(configured: str) -> Path | None:
         secret_candidate = _SECRETS_DIR / basename
         if secret_candidate not in candidates:
             candidates.append(secret_candidate)
+        for data_dir in _secret_data_dirs():
+            nested = data_dir / basename
+            if nested not in candidates:
+                candidates.append(nested)
+        app_candidate = Path("/app") / basename
+        if app_candidate not in candidates:
+            candidates.append(app_candidate)
 
     for candidate in candidates:
         try:
@@ -85,6 +118,14 @@ def _resolve_cookies_path(configured: str) -> Path | None:
         if _SECRETS_DIR.is_dir():
             entries = sorted(_SECRETS_DIR.iterdir(), key=lambda p: p.name.lower())
             secrets_files = [p.name for p in entries]
+            for data_dir in _secret_data_dirs():
+                try:
+                    nested_entries = sorted(data_dir.iterdir(), key=lambda p: p.name.lower())
+                except OSError:
+                    nested_entries = []
+                nested_names = ",".join(p.name for p in nested_entries)
+                secrets_files.append(f"{data_dir.name}/:{nested_names}")
+                entries.extend(nested_entries)
             preferred = [
                 p for p in entries if p.is_file() and "cookie" in p.name.lower()
             ]
