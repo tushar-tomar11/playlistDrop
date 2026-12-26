@@ -29,8 +29,8 @@ npm-debug.log*
 .pnpm-store/
 
 # Job storage and media
-storage/
-storage-test/
+/storage/
+/storage-test/
 backend/storage/
 *.mp3
 *.m4a

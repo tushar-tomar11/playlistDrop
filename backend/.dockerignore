@@ -3,10 +3,10 @@ __pycache__
 .pytest_cache
 .mypy_cache
 .ruff_cache
-storage
+/storage
 *.pyc
 .coverage
 .env
 .env.*
 tests
-storage-test
+/storage-test
