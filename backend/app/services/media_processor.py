@@ -54,7 +54,7 @@ class MediaProcessor:
             "--fragment-retries",
             "2",
             "-f",
-            "bestaudio/best",
+            "bestaudio/best/b*",
             "-o",
             out_tmpl,
             "--",

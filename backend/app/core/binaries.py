@@ -186,8 +186,6 @@ def ytdlp_auth_args(settings: Settings) -> list[str]:
         args += ["--extractor-args", f"youtubepot-bgutilhttp:base_url={pot_url}"]
     token = settings.ytdlp_po_token.strip()
     yt_args: list[str] = []
-    if "--cookies" in args:
-        yt_args.append("player_client=tv,web_safari,ios;player_skip=webpage")
     if token:
         yt_args.append(f"po_token={token}")
     if yt_args:
